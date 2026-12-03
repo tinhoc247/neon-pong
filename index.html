@@ -43,6 +43,7 @@ h2{font-size:22px}
 .btn:hover:not(:disabled){box-shadow:0 0 20px rgba(91,140,255,.7);background:rgba(91,140,255,.15)}
 .btn.primary{background:linear-gradient(90deg,var(--c1),#5b8cff);color:#04122a;border-color:transparent}
 .btn.ghost{border-color:var(--line);color:var(--dim)}.btn:disabled{opacity:.4;cursor:not-allowed}
+.block.locked{opacity:.4;filter:grayscale(.4);pointer-events:none}.block.locked input{cursor:not-allowed}
 .row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
 .chips{display:flex;gap:6px}.chip{flex:1;padding:9px 4px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--dim);font:700 13px var(--fb);cursor:pointer}
 .chip.on{background:rgba(34,229,255,.16);border-color:var(--c1);color:#fff;box-shadow:0 0 14px rgba(34,229,255,.4)}
@@ -90,7 +91,7 @@ kbd{display:inline-block;min-width:24px;padding:0 6px;margin:0 1px;text-align:ce
     <button class="btn primary" id="btnCreate">Tạo mã mời</button>
     <div id="codeWrap" hidden><div id="codeShow"></div><button class="btn ghost" id="btnCopy" style="width:100%;margin-top:8px">Sao chép mã</button></div>
     <button class="btn primary" id="btnStartDuo" hidden disabled>Bắt đầu</button></div>
-  <div class="block"><b>NHẬP MÃ MỜI</b><div class="row"><input id="codeIn" class="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX" aria-label="Mã mời"><button class="btn" id="btnJoin" style="flex:0 0 auto">Vào</button></div></div>
+  <div class="block" id="joinBlock"><b>NHẬP MÃ MỜI</b><div class="row"><input id="codeIn" class="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX" aria-label="Mã mời"><button class="btn" id="btnJoin" style="flex:0 0 auto">Vào</button></div></div>
   <div class="status" id="lobbyStatus" role="status"></div>
   <p class="hint">Chủ phòng chơi bên Lightning (trái), người vào chơi bên Wind (phải). Màn hình của bạn luôn đặt thanh chắn của bạn ở phía gần tay.</p>
   <button class="btn ghost" id="btnLobbyBack">Quay lại</button></div></div>
@@ -237,7 +238,12 @@ function fbChannel(code){return new Promise((resolve,reject)=>{
 const others=()=>Net.rm?Net.rm.peers().filter(p=>!p.isMe):[];
 const partner=()=>others().find(p=>p.presence&&p.presence.role)||null;
 const setP=o=>{if(Net.rm)Net.rm.presence(o).catch(noop)};
-function leaveRoom(){if(Net.unsub){try{Net.unsub()}catch(e){}Net.unsub=null}if(Net.rm){try{Net.rm.leave()}catch(e){}Net.rm=null}Net.code='';Net.role='';Net.lastGo=0;Net.seen=false;VF=false}
+var joinLocked=false;
+function lockJoin(on){joinLocked=on;var b=$('joinBlock');if(b)b.classList.toggle('locked',on);
+  var i=$('codeIn');i.disabled=on;if(on){i.value='';i.blur()}$('btnJoin').disabled=on;
+  var k=document.querySelector('.kbtn[data-vkfor="codeIn"]');if(k)k.disabled=on;
+  if(on&&typeof VK!=='undefined'&&VK&&VK.hide)VK.hide()}
+function leaveRoom(){if(Net.unsub){try{Net.unsub()}catch(e){}Net.unsub=null}if(Net.rm){try{Net.rm.leave()}catch(e){}Net.rm=null}Net.code='';Net.role='';Net.lastGo=0;Net.seen=false;VF=false;if(joinLocked)lockJoin(false)}
 const genCode=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.floor(Math.random()*A.length)];return s};
 const lobbyMsg=(t,err)=>{const s=$('lobbyStatus');s.textContent=t;s.className='status'+(err?' err':'')};
 const pnm=p=>String((p&&p.presence&&p.presence.nm)||'').replace(/[\u0000-\u001f<>]/g,'').slice(0,16)||'Đối thủ';
@@ -254,7 +260,7 @@ async function doCreate(){$('btnCreate').disabled=true;lobbyMsg('Đang tạo ph�
    if(ch.peers().some(p=>!p.isMe&&p.presence&&p.presence.role)){try{ch.leave()}catch(e){}continue}
    Net.rm=ch;Net.code=code;Net.role='host';await ch.presence({role:'host',nm:myName()});Net.unsub=ch.onPeers(onPeers);ok=true}
   if(!ok)throw new Error('code');
-  $('codeShow').textContent=Net.code;$('codeWrap').hidden=false;$('btnStartDuo').hidden=false;$('btnStartDuo').disabled=!partner();lobbyMsg('Đang chờ đối thủ nhập mã…')}
+  $('codeShow').textContent=Net.code;lockJoin(true);$('codeWrap').hidden=false;$('btnStartDuo').hidden=false;$('btnStartDuo').disabled=!partner();lobbyMsg('Đang chờ đối thủ nhập mã…')}
  catch(e){leaveRoom();lobbyMsg(fbErr(e),true);$('btnCreate').disabled=false}}
 async function doJoin(){const code=$('codeIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(code.length<4){lobbyMsg('Mã mời gồm 5 ký tự.',true);return}
